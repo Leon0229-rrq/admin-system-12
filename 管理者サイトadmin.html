@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+<title>じゃがバター管理画面</title>
+<style>
+  body { font-family: sans-serif; max-width: 600px; margin: 20px auto; }
+  table { width: 100%; border-collapse: collapse; margin-top: 10px;}
+  th, td { border: 1px solid #ccc; padding: 8px; text-align: center; }
+  input, button { font-size: 1em; padding: 6px; }
+</style>
+</head>
+<body>
+
+<h1>じゃがバター予約管理</h1>
+
+<p>待ち時間ベース（分）: <input type="number" id="waitTime" min="1" value="15" /> <button id="updateWaitTime">更新</button></p>
+
+<table>
+  <thead>
+    <tr>
+      <th>受付番号</th>
+      <th>予約人数</th>
+      <th>予約時間</th>
+      <th>状態</th>
+      <th>キャンセル</th>
+    </tr>
+  </thead>
+  <tbody id="reservationTableBody"></tbody>
+</table>
+
+<script>
+const GAS_URL = "https://script.google.com/macros/s/AKfycbxyhYtQCYM9nF5VlSZiZJ4bz-FIfGbvadNS26oNAoUw8lQSNEtMaREDp5XhL-TPoCRb/exec";
+
+async function fetchReservations() {
+  const res = await fetch(GAS_URL + "?action=getReservations");
+  return await res.json();
+}
+
+async function fetchWaitTime() {
+  const res = await fetch(GAS_URL + "?action=getWaitTime");
+  const data = await res.json();
+  return data.waitTime || 15;
+}
+
+async function updateWaitTime() {
+  const val = parseInt(document.getElementById("waitTime").value);
+  if(isNaN(val) || val < 1) {
+    alert("1以上の数字を入れてください");
+    return;
+  }
+  const res = await fetch(GAS_URL + "?action=updateWaitTime", {
+    method: "POST",
+    body: JSON.stringify({waitTime: val}),
+    headers: {"Content-Type": "application/json"}
+  });
+  const data = await res.json();
+  if(data.status === "success") {
+    alert("待ち時間ベースを更新しました");
+  } else {
+    alert("更新に失敗しました");
+  }
+}
+
+async function cancelReservation(id) {
+  if(!confirm("キャンセルしますか？")) return;
+  const res = await fetch(GAS_URL + "?action=cancelReservation", {
+    method: "POST",
+    body: JSON.stringify({id}),
+    headers: {"Content-Type": "application/json"}
+  });
+  const data = await res.json();
+  if(data.status === "success") {
+    loadReservations();
+  } else {
+    alert(data.message || "キャンセル失敗");
+  }
+}
+
+async function loadReservations() {
+  const list = await fetchReservations();
+  const tbody = document.getElementById("reservationTableBody");
+  tbody.innerHTML = "";
+  list.forEach(r => {
+    const tr = document.createElement("tr");
+    tr.innerHTML = `
+      <td>${r.id}</td>
+      <td>${r.count}</td>
+      <td>${r.time}</td>
+      <td>${r.status}</td>
+      <td><button onclick="cancelReservation(${r.id})">キャンセル</button></td>
+    `;
+    tbody.appendChild(tr);
+  });
+}
+
+(async () => {
+  const waitTime = await fetchWaitTime();
+  document.getElementById("waitTime").value = waitTime;
+
+  document.getElementById("updateWaitTime").addEventListener("click", updateWaitTime);
+
+  loadReservations();
+  setInterval(loadReservations, 10000);
+})();
+</script>
+
+</body>
+</html>
